@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cofre Seguro">
 <title>Cofre Seguro</title>
-<meta name="app-version" content="2026.12.13.3">
+<meta name="app-version" content="2026.12.13.4">
 <style>
 :root{--accent:#1456a0;--accent2:#1d6fca;--bg:#f4f7f5;--card:#fff;--text:#173126;--muted:#718078;--line:#dfe7e2;--danger:#b42318;--ok:#157347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
@@ -95,7 +95,7 @@ body.biometric-locked #lockBtn { opacity:1; }
 <div class="tabs"><button class="tab active" id="tabSenhas">🔐 Senhas</button><button class="tab" id="tabPix">💠 Chaves Pix</button><button class="tab" id="tabOutros">📁 Outros</button></div>
 <div class="toolbar"><input class="search" id="search" placeholder="🔎 Pesquisar senha, Hotmail, banco..."><button class="add" id="add">＋</button></div>
 <div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1" id="shareApp">📤 Compartilhar aplicativo</button><button class="act" style="flex:1" id="faceUnlock">🔐 Face ID / biometria</button></div>
-<div class="rowbtns" style="display:flex;margin-bottom:12px"><button class="act" style="flex:1;font-weight:700" id="importBtn">📷 Ler foto ou colar lista</button></div>
+<div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1;font-weight:700" id="importBtn">📷 Ler foto ou colar lista</button><button class="act" id="dupBtn">🧹 Repetidos</button></div>
 <div class="card" id="migrateCard" style="display:none">
   <div class="title">📲 Senhas salvas só neste aparelho</div>
   <div class="type" id="migrateInfo"></div>
@@ -573,17 +573,47 @@ function openImport(){
  };
  $("modal").classList.add("show");
 }
+/* ---------- Repetidos ---------- */
+function normName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\b(senha|app|aplicativo|login)\b/g,"").replace(/[^a-z0-9]/g,"").replace(/([a-z])\1+/g,"$1")}
+function sameEntry(a,b){var n=normName(a.nome),u=String(a.usuario||"").toLowerCase(),v=String(b.usuario||"").toLowerCase();return !!n&&n===normName(b.nome)&&(!u||!v||u===v)}
+function findSaved(it){return data.filter(function(d){return d.kind!=="pix"&&sameEntry(it,d)})[0]}
+function dupBox(it,i,items){
+ var old=findSaved(it),again=items.slice(0,i).some(function(p){return sameEntry(it,p)});
+ if(!old&&!again)return "";
+ var txt=old?(old.senha===it.senha?"Já está salvo com a mesma senha.":"Já existe \""+old.nome+"\" com senha diferente."):"Apareceu duas vezes nesta leitura.";
+ return '<div class="warn">🔁 '+esc(txt)+'<select class="idup" data-old="'+(old?old.id:"")+'"><option value="skip">Não salvar (manter o que já tem)</option>'+(old?'<option value="replace">Substituir pelo novo</option>':'')+'<option value="new">Salvar como outro</option></select></div>';
+}
+$("dupBtn").onclick=async function(){
+ if(bioLocked||!vaultKey){alert("Abra o cofre primeiro.");return}
+ var seen={},extra=[],names={},diff=[];
+ data.forEach(function(d){
+  var k=JSON.stringify([d.kind,normName(d.nome),d.usuario||"",d.senha||"",d.chave||"",d.banco||"",d.agencia||"",d.conta||"",d.titular||"",d.senha||d.chave?"":d.obs||""]);
+  if(seen[k]){extra.push(d);return}
+  seen[k]=1;
+  var n=d.kind+"|"+normName(d.nome);if(names[n]&&diff.indexOf(d.nome)<0)diff.push(d.nome);names[n]=1;
+ });
+ var note=diff.length?"\n\nMesmo nome com dados diferentes (confira você): "+diff.join(", "):"";
+ if(!extra.length){alert("Nenhum cadastro idêntico."+note);return}
+ if(!confirm("Excluir "+extra.length+" cópia(s) idêntica(s)? Fica uma de cada:\n"+extra.map(function(d){return d.nome}).join(", ")+note))return;
+ var ok=0;
+ for(var i=0;i<extra.length;i++){try{await deleteCloud(extra[i].id);data.splice(data.indexOf(extra[i]),1);ok++}catch(e){console.error(e)}}
+ render();alert(ok+" cópia(s) excluída(s)."+(ok<extra.length?" Algumas falharam, tente de novo.":""));
+};
 function review(items){
  $("modalTitle").textContent="Confira cada senha";
- $("form").innerHTML=items.map(function(it){return '<div class="card imp"><select class="ik"><option value="senhas">Salvar em Senhas</option><option value="outros"'+(it.kind==="outros"?" selected":"")+'>Salvar em Outros</option><option value="">Não salvar</option></select><label>Nome</label><input class="in" value="'+esc(it.nome)+'"><label>Usuário / login</label><input class="iu" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(it.usuario||"")+'"><label>Senha</label><input class="is" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(it.senha)+'"><label>Texto original</label><textarea class="io">'+esc(it.obs)+'</textarea></div>'}).join("")+'<button class="primary" id="impSave">💾 Salvar no cofre</button>';
+ $("form").innerHTML=items.map(function(it,i){return '<div class="card imp">'+dupBox(it,i,items)+'<select class="ik"><option value="senhas">Salvar em Senhas</option><option value="outros"'+(it.kind==="outros"?" selected":"")+'>Salvar em Outros</option><option value="">Não salvar</option></select><label>Nome</label><input class="in" value="'+esc(it.nome)+'"><label>Usuário / login</label><input class="iu" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(it.usuario||"")+'"><label>Senha</label><input class="is" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(it.senha)+'"><label>Texto original</label><textarea class="io">'+esc(it.obs)+'</textarea></div>'}).join("")+'<button class="primary" id="impSave">💾 Salvar no cofre</button>';
  $("impSave").onclick=async function(){
   var btn=this,cards=Array.from($("form").querySelectorAll(".imp")),ok=0,fail=0,base=Date.now();
   btn.disabled=true;btn.textContent="Salvando…";
   for(var i=0;i<cards.length;i++){
    var c=cards[i],q=function(s){return c.querySelector(s).value};
    if(!q(".ik"))continue;
+   var dup=c.querySelector(".idup");
+   if(dup&&dup.value==="skip"){c.remove();continue}
    var o={id:base+i,kind:q(".ik"),nome:q(".in").trim()||"Sem nome",usuario:q(".iu").trim(),senha:q(".is").trim(),obs:q(".io")};
-   try{await saveCloud(o);data.unshift(o);c.remove();ok++}catch(e){console.error(e);fail++}
+   var old=dup&&dup.value==="replace"?data.filter(function(d){return String(d.id)===dup.getAttribute("data-old")})[0]:null;
+   if(old){o.id=old.id;o.usuario=o.usuario||old.usuario||"";o.senha=o.senha||old.senha||"";if(old.obs&&old.obs!==o.obs)o.obs=old.obs+"\n"+o.obs}
+   try{await saveCloud(o);if(old)data[data.indexOf(old)]=o;else data.unshift(o);c.remove();ok++}catch(e){console.error(e);fail++}
   }
   render();
   if(fail){btn.disabled=false;btn.textContent="Tentar de novo";alert(ok+" salvos, "+fail+" falharam. Verifique a internet.")}
