@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cofre Seguro">
 <title>Cofre Seguro</title>
-<meta name="app-version" content="2026.12.13.9">
+<meta name="app-version" content="2026.12.13.10">
 <style>
 :root{--accent:#1456a0;--accent2:#1d6fca;--bg:#f4f7f5;--card:#fff;--text:#173126;--muted:#718078;--line:#dfe7e2;--danger:#b42318;--ok:#157347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
@@ -299,11 +299,34 @@ function classify(d){
  if(/\b(cpf|rg|cnpj|renavam|renavan|iptu|nascimento|aniversario|placa|chassi|pis|cnh|titulo de eleitor|matricula|inscricao|cadastro|camiseta|aliancas?|endereco)\b/.test(nome)||/\d{2}\/\d{2}\/\d{4}/.test(nome+" "+(d.senha||"")))return "outros";
  return d.senha||d.usuario?"senhas":"outros";
 }
+function pixKey(d){
+ var campos=[d.usuario,d.senha,d.obs];
+ for(var i=0;i<campos.length;i++){
+  var m=String(campos[i]||"").match(/[^\s@:]+@[^\s@]+\.[a-z]{2,}|[0-9a-f]{8}-[0-9a-f-]{27}|\+?\(?\d{2,3}\)?[\d\s.\-]{8,14}\d/i);
+  if(m)return m[0].trim();
+ }
+ return "";
+}
+function toKind(d,kind){
+ var n=Object.assign({},d,{kind:kind,org:1});
+ if(kind==="pix"){
+  var chave=d.chave||pixKey(d)||d.usuario||d.senha||"",num=chave.replace(/\D/g,""),nome=String(d.nome||"").toLowerCase();
+  n.chave=chave;
+  n.tipo=d.tipo||(chave.indexOf("@")>0?"E-mail":/^[0-9a-f]{8}-/i.test(chave)?"Aleatória":/cpf/.test(nome)||/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(chave)?"CPF":num.length>=10?"Celular":"Aleatória");
+  var b=BANKS.filter(function(x){return x[0]!=="Outro"&&nome.indexOf(x[0].toLowerCase())>=0})[0];
+  n.banco=d.banco||(b?b[0]:"");
+  if(d.senha&&d.senha!==chave&&String(d.obs||"").indexOf(d.senha)<0)n.obs=(d.obs?d.obs+"\n":"")+"Senha: "+d.senha;
+ }else if(d.kind==="pix"){
+  if(kind==="senhas")n.usuario=d.usuario||d.chave||"";else n.senha=d.senha||d.chave||"";
+ }
+ return n;
+}
+function looksPix(d){var n=String(d.nome||"").toLowerCase();return /\bpix\b/.test(n)&&!/senha/.test(n)&&!!pixKey(d)}
 async function organize(){
  for(var i=0;i<data.length;i++){
-  var d=data[i];if(d.kind==="pix"||d.org)continue;
-  var k=classify(d);if(k===d.kind)continue;
-  var novo=Object.assign({},d,{kind:k,org:1});
+  var d=data[i];if(d.kind==="pix"||d.manual)continue;
+  var k=looksPix(d)?"pix":(d.org?d.kind:classify(d));if(k===d.kind)continue;
+  var novo=toKind(d,k);
   try{await saveCloud(novo);data[i]=novo}catch(e){console.error(e)}
  }
 }
@@ -373,6 +396,13 @@ function collapseCards(){
   Array.from(card.querySelectorAll(".row > span")).forEach(function(x){x.remove()});
   var det=document.createElement("details"),sum=document.createElement("summary");
   sum.textContent=title.textContent;title.remove();
+  var old=card.querySelector('[data-action="move"]');if(old)old.remove();
+  var box=card.querySelector(".actions");
+  if(box)[["senhas","🔐 Para Senhas"],["pix","💠 Para Chave Pix"],["outros","📄 Para Dados"]].forEach(function(t){
+   if(t[0]===mode)return;
+   var bt=document.createElement("button");bt.className="act";bt.textContent=t[1];
+   bt.setAttribute("data-action","move");bt.setAttribute("data-id",id);bt.setAttribute("data-to",t[0]);box.appendChild(bt);
+  });
   sum.style.cssText="font-weight:800;cursor:pointer;padding:6px 60px 6px 0;overflow-wrap:anywhere";
   if(share){share.textContent="📤";share.setAttribute("aria-label","Compartilhar");share.style.cssText="position:absolute;right:10px;top:9px;font-size:18px;padding:7px 11px";share.remove()}
   det.appendChild(sum);while(card.firstChild)det.appendChild(card.firstChild);
@@ -434,7 +464,7 @@ $("list").onclick=async function(e){
  if(a==="show")showPassword(id);
  if(a==="move"){
    var i=data.findIndex(function(x){return x.id===id});if(i<0)return;
-   var novo=Object.assign({},data[i],{kind:data[i].kind==="senhas"?"outros":"senhas",org:1});
+   var novo=toKind(data[i],b.getAttribute("data-to"));novo.manual=1;
    try{await saveCloud(novo);data[i]=novo;render()}catch(err){console.error(err);alert("Não foi possível mover. Verifique a internet.")}
  }
  if(a==="edit"){for(var i=0;i<data.length;i++)if(data[i].id===id){openForm(data[i]);break}}
