@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cofre Seguro">
 <title>Cofre Seguro</title>
-<meta name="app-version" content="2026.12.13.5">
+<meta name="app-version" content="2026.12.13.8">
 <style>
 :root{--accent:#1456a0;--accent2:#1d6fca;--bg:#f4f7f5;--card:#fff;--text:#173126;--muted:#718078;--line:#dfe7e2;--danger:#b42318;--ok:#157347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
@@ -46,7 +46,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:25px;line-hei
 .check input{width:auto;margin:0}
 
 /* Bloqueio por biometria */
-body.biometric-locked #list, body.biometric-locked .toolbar, body.biometric-locked .tabs, body.biometric-locked main > .card, body.biometric-locked main > .notice, body.biometric-locked main > .rowbtns { filter: blur(5px); pointer-events:none; user-select:none; }
+body.biometric-locked #list, body.biometric-locked .toolbar, body.biometric-locked .tabs, body.biometric-locked main > .card, body.biometric-locked main > .notice, body.biometric-locked main > .rowbtns, body.biometric-locked #opts { filter: blur(5px); pointer-events:none; user-select:none; }
 body.biometric-locked #lockBtn { opacity:1; }
 </style>
 </head>
@@ -92,20 +92,24 @@ body.biometric-locked #lockBtn { opacity:1; }
 <div class="lock" id="lockBtn">🔓 <div><b id="lockTitle">Cofre aberto</b><small id="lockSub">Toque para bloquear</small></div></div>
 </header>
 <main>
+<div class="notice" id="updateBanner" role="button" style="display:none;border:2px solid var(--accent);font-size:15px;font-weight:700;text-align:center">🆕 Versão nova! Toque aqui para atualizar.</div>
+<details class="card" id="opts" style="margin:0 0 12px"><summary style="font-weight:800;cursor:pointer">⚙️ Opções e atualização <span class="type" id="optsVersion"></span></summary>
+<div style="margin-top:12px">
+<div class="rowbtns" style="display:flex;gap:8px;margin-bottom:6px"><button class="act" style="flex:1" id="updateBtn">🔄 Atualizar aplicativo</button><button class="act" style="flex:1" id="logoutBtn">🚪 Sair da conta</button></div>
+<div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1" id="shareApp">📤 Compartilhar aplicativo</button><button class="act" style="flex:1" id="faceUnlock">🔐 Face ID / biometria</button></div>
+<div class="card"><div class="row"><div><div class="title">🎨 Cor do aplicativo</div><div class="type">Verde não faz parte das opções.</div></div><select id="themePicker" style="width:auto;min-width:120px"><option value="blue">Azul</option><option value="yellow">Amarelo</option><option value="red">Vermelho</option><option value="white">Branco</option><option value="black">Preto</option></select></div></div>
+<div class="notice" id="firebaseStatus">☁️ Conectando…</div>
+<div class="notice">🔐 Suas senhas são embaralhadas com a senha do cofre antes de irem para a nuvem. Ative o Face ID / biometria no botão acima para travar a tela neste aparelho.</div>
+</div>
+</details>
 <div class="tabs"><button class="tab active" id="tabSenhas">🔐 Senhas</button><button class="tab" id="tabPix">💠 Chaves Pix</button><button class="tab" id="tabOutros">📄 Dados</button></div>
 <div class="toolbar"><input class="search" id="search" placeholder="🔎 Pesquisar senha, Hotmail, banco..."><button class="add" id="add">＋</button></div>
-<div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1" id="shareApp">📤 Compartilhar aplicativo</button><button class="act" style="flex:1" id="faceUnlock">🔐 Face ID / biometria</button></div>
 <div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1;font-weight:700" id="importBtn">📷 Ler foto ou colar lista</button><button class="act" id="dupBtn">🧹 Repetidos</button></div>
 <div class="card" id="migrateCard" style="display:none">
   <div class="title">📲 Senhas salvas só neste aparelho</div>
   <div class="type" id="migrateInfo"></div>
   <button class="primary" id="btnMigrate">☁️ Enviar para a nuvem</button>
 </div>
-<div class="card"><div class="row"><div><div class="title">🎨 Cor do aplicativo</div><div class="type">Verde não faz parte das opções.</div></div><select id="themePicker" style="width:auto;min-width:120px"><option value="blue">Azul</option><option value="yellow">Amarelo</option><option value="red">Vermelho</option><option value="white">Branco</option><option value="black">Preto</option></select></div></div>
-<div class="notice" id="firebaseStatus">☁️ Conectando…</div>
-<div class="notice">🔐 Suas senhas são embaralhadas com a senha do cofre antes de irem para a nuvem. Ative o Face ID / biometria no botão acima para travar a tela neste aparelho.</div>
-<div class="notice" id="updateBanner" style="display:none;border-color:var(--accent)">🆕 Tem uma versão nova do aplicativo. Toque em <b>Atualizar aplicativo</b>.</div>
-<div class="rowbtns" style="display:flex;gap:8px;margin-bottom:6px"><button class="act" style="flex:1" id="updateBtn">🔄 Atualizar aplicativo</button><button class="act" style="flex:1" id="logoutBtn">🚪 Sair da conta</button></div>
 <section id="list"></section>
 </main>
 <footer>Desenvolvido por Luís Ricardo de Almeida Siqueira<br>© 2026 Luís Ricardo de Almeida Siqueira — Todos os direitos reservados.<br><span id="appVersion"></span></footer>
@@ -349,8 +353,8 @@ function render(){
    out+='<article class="card"><div class="title">📄 '+esc(x.nome)+'</div>'+(x.usuario?'<div class="type">'+esc(x.usuario)+'</div>':'')+(val?'<div style="margin-top:8px;font-weight:700">'+esc(val)+'</div>':'')+(x.obs?'<div class="type" style="margin-top:6px;white-space:pre-wrap">'+esc(x.obs)+'</div>':'');
    out+='<div class="actions"><button class="act" data-action="copy" data-value="'+esc(txt)+'">📋 Copiar</button><button class="act" data-action="share" data-value="'+esc(x.nome+" — "+txt)+'">📤 Compartilhar</button><button class="act" data-action="move" data-id="'+x.id+'">↔️ Mover para Senhas</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
   }else if(mode==="senhas"){
-   out+='<article class="card"><div class="row"><div><div class="title">🔐 '+esc(x.nome)+'</div><div class="type">'+esc(x.usuario||"Sem usuário")+'</div></div><span>🔒</span></div>';
-   out+='<div class="actions"><button class="act" data-action="show" data-id="'+x.id+'">👁️ Mostrar senha</button><button class="act" data-action="copy" data-value="'+esc(x.senha)+'">📋 Copiar senha</button><button class="act" data-action="copy" data-value="'+esc(x.usuario)+'">📋 Copiar usuário</button><button class="act" data-action="share" data-value="'+esc(x.nome+" — "+x.usuario)+'">📤 Compartilhar</button><button class="act" data-action="move" data-id="'+x.id+'">↔️ Mover para Dados</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
+   out+='<article class="card"><div class="row"><div><div class="title">🔐 '+esc(x.nome)+'</div><div class="type">'+esc(x.usuario||"Sem usuário")+'</div>'+(x.senha?'<div style="margin-top:6px;font-weight:700;font-size:17px;overflow-wrap:anywhere">'+esc(x.senha)+'</div>':'')+'</div><button class="act" style="flex:none;font-size:20px;padding:10px 14px" aria-label="Compartilhar" data-action="share" data-value="'+esc(x.nome+(x.usuario?"\nUsuário: "+x.usuario:"")+(x.senha?"\nSenha: "+x.senha:""))+'">📤</button></div>';
+   out+='<div class="actions"><button class="act" data-action="copy" data-value="'+esc(x.senha)+'">📋 Copiar senha</button><button class="act" data-action="copy" data-value="'+esc(x.usuario)+'">📋 Copiar usuário</button><button class="act" data-action="move" data-id="'+x.id+'">↔️ Mover para Dados</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
   }else{
    var bk=bank(x.banco);out+='<article class="card"><div class="row"><div class="bank-line"><span class="bank-badge">'+esc(bk[1])+'</span><div><div class="title">💠 '+esc(x.nome)+'</div><div class="bank-name">'+esc(x.banco||"Outro")+' · '+esc(x.tipo||"")+'</div></div></div><span>🔒</span></div>';
    out+='<div style="margin-top:10px;font-weight:700">'+esc(x.chave||"")+'</div><div class="type" style="margin-top:8px">';
@@ -471,6 +475,8 @@ async function updateApp(){
   location.replace(url);
 }
 $("updateBtn").onclick=updateApp;
+$("updateBanner").onclick=function(){this.textContent="Atualizando…";updateApp()};
+$("optsVersion").textContent=APP_VERSION?"• versão "+APP_VERSION:"";
 async function checkNewVersion(){
   try{
     var r=await fetch(location.pathname+"?check="+Date.now(),{cache:"no-store"});
@@ -611,22 +617,42 @@ function dupBox(it,i,items){
  var txt=old?(old.senha===it.senha?"Já está salvo com a mesma senha.":"Já existe \""+old.nome+"\" com senha diferente."):"Apareceu duas vezes nesta leitura.";
  return '<div class="warn">🔁 '+esc(txt)+'<select class="idup" data-old="'+(old?old.id:"")+'"><option value="skip">Não salvar (manter o que já tem)</option>'+(old?'<option value="replace">Substituir pelo novo</option>':'')+'<option value="new">Salvar como outro</option></select></div>';
 }
-$("dupBtn").onclick=async function(){
- if(bioLocked||!vaultKey){alert("Abra o cofre primeiro.");return}
- var seen={},extra=[],names={},diff=[];
- data.forEach(function(d){
-  var k=JSON.stringify([d.kind,normName(d.nome),d.usuario||"",d.senha||"",d.chave||"",d.banco||"",d.agencia||"",d.conta||"",d.titular||"",d.senha||d.chave?"":d.obs||""]);
-  if(seen[k]){extra.push(d);return}
-  seen[k]=1;
-  var n=d.kind+"|"+normName(d.nome);if(names[n]&&diff.indexOf(d.nome)<0)diff.push(d.nome);names[n]=1;
+function exactKey(d){return JSON.stringify([d.kind,normName(d.nome),d.usuario||"",d.senha||"",d.chave||"",d.banco||"",d.agencia||"",d.conta||"",d.titular||"",d.senha||d.chave?"":d.obs||""])}
+function showDups(){
+ var groups={};
+ data.forEach(function(d){var g=(d.kind==="pix"?"pix:"+d.chave:normName(d.nome));(groups[g]=groups[g]||[]).push(d)});
+ var list=Object.keys(groups).map(function(g){return groups[g]}).filter(function(g){return g.length>1});
+ var abas={senhas:"Senhas",outros:"Dados",pix:"Chaves Pix"},html="",extra=[];
+ list.forEach(function(g){
+  var seen={};
+  html+='<div class="card"><div class="title">🔁 '+esc(g[0].nome)+' ('+g.length+')</div>';
+  g.forEach(function(d){
+   var k=exactKey(d),copy=seen[k];seen[k]=1;if(copy)extra.push(d);
+   html+='<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;overflow-wrap:anywhere"><b>'+esc(d.nome)+'</b><div class="type">Aba '+abas[d.kind]+(copy?" • cópia idêntica a uma acima":"")+'</div>';
+   if(d.usuario)html+='<div>Usuário: '+esc(d.usuario)+'</div>';
+   if(d.senha)html+='<div>'+(d.kind==="senhas"?"Senha":"Número")+': <b>'+esc(d.senha)+'</b></div>';
+   if(d.chave)html+='<div>Chave: <b>'+esc(d.chave)+'</b></div>';
+   if(d.obs)html+='<div class="type" style="white-space:pre-wrap">'+esc(d.obs)+'</div>';
+   html+='<button class="act danger dupDel" style="margin-top:8px" data-id="'+d.id+'">🗑️ Excluir este</button></div>';
+  });
+  html+='</div>';
  });
- var note=diff.length?"\n\nMesmo nome com dados diferentes (confira você): "+diff.join(", "):"";
- if(!extra.length){alert("Nenhum cadastro idêntico."+note);return}
- if(!confirm("Excluir "+extra.length+" cópia(s) idêntica(s)? Fica uma de cada:\n"+extra.map(function(d){return d.nome}).join(", ")+note))return;
- var ok=0;
- for(var i=0;i<extra.length;i++){try{await deleteCloud(extra[i].id);data.splice(data.indexOf(extra[i]),1);ok++}catch(e){console.error(e)}}
- render();alert(ok+" cópia(s) excluída(s)."+(ok<extra.length?" Algumas falharam, tente de novo.":""));
-};
+ $("modalTitle").textContent="Repetidos";
+ $("form").innerHTML=html?'<div class="type">Compare e apague o que não quiser.</div>'+html+(extra.length?'<button class="primary" id="dupAll">Excluir só as cópias idênticas ('+extra.length+')</button>':''):'<div class="empty">✅ Nenhum repetido.</div>';
+ Array.from($("form").querySelectorAll(".dupDel")).forEach(function(btn){btn.onclick=function(){
+  var d=data.filter(function(x){return String(x.id)===btn.getAttribute("data-id")})[0];
+  if(d&&confirm("Excluir este cadastro de \""+d.nome+"\"?"))removeDups([d]);
+ }});
+ if($("dupAll"))$("dupAll").onclick=function(){if(confirm("Excluir "+extra.length+" cópia(s)? Fica uma de cada."))removeDups(extra)};
+ $("modal").classList.add("show");
+}
+async function removeDups(items){
+ var fail=0;
+ for(var i=0;i<items.length;i++){try{await deleteCloud(items[i].id);data.splice(data.indexOf(items[i]),1)}catch(e){console.error(e);fail++}}
+ render();if($("modal").classList.contains("show"))showDups();
+ if(fail)alert("Não foi possível excluir. Verifique a internet e tente de novo.");
+}
+$("dupBtn").onclick=function(){if(bioLocked||!vaultKey){alert("Abra o cofre primeiro.");return}showDups()};
 function review(items){
  $("modalTitle").textContent="Confira cada senha";
  $("form").innerHTML=items.map(function(it,i){return '<div class="card imp">'+dupBox(it,i,items)+'<select class="ik"><option value="senhas">Salvar em Senhas</option><option value="outros"'+(it.kind==="outros"?" selected":"")+'>Salvar em Dados</option><option value="">Não salvar</option></select><label>Nome</label><input class="in" value="'+esc(it.nome)+'"><label>Usuário / login</label><input class="iu" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(it.usuario||"")+'"><label>Senha</label><input class="is" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(it.senha)+'"><label>Texto original</label><textarea class="io">'+esc(it.obs)+'</textarea></div>'}).join("")+'<button class="primary" id="impSave">💾 Salvar no cofre</button>';
