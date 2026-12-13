@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cofre Seguro">
 <title>Cofre Seguro</title>
-<meta name="app-version" content="2026.12.13.8">
+<meta name="app-version" content="2026.12.13.9">
 <style>
 :root{--accent:#1456a0;--accent2:#1d6fca;--bg:#f4f7f5;--card:#fff;--text:#173126;--muted:#718078;--line:#dfe7e2;--danger:#b42318;--ok:#157347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
@@ -363,6 +363,23 @@ function render(){
   }
  }
  $("list").innerHTML=out||'<div class="empty">Nenhum cadastro nesta aba.<br>Toque em ＋ para adicionar.</div>';
+ collapseCards();
+}
+var openIds=new Set();
+function collapseCards(){
+ Array.from($("list").querySelectorAll("article")).forEach(function(card){
+  var ref=card.querySelector("button[data-id]"),title=card.querySelector(".title");if(!ref||!title)return;
+  var id=ref.getAttribute("data-id"),share=card.querySelector('[data-action="share"]');
+  Array.from(card.querySelectorAll(".row > span")).forEach(function(x){x.remove()});
+  var det=document.createElement("details"),sum=document.createElement("summary");
+  sum.textContent=title.textContent;title.remove();
+  sum.style.cssText="font-weight:800;cursor:pointer;padding:6px 60px 6px 0;overflow-wrap:anywhere";
+  if(share){share.textContent="📤";share.setAttribute("aria-label","Compartilhar");share.style.cssText="position:absolute;right:10px;top:9px;font-size:18px;padding:7px 11px";share.remove()}
+  det.appendChild(sum);while(card.firstChild)det.appendChild(card.firstChild);
+  card.style.position="relative";card.style.padding="12px 15px";card.appendChild(det);if(share)card.appendChild(share);
+  det.open=openIds.has(id);
+  det.ontoggle=function(){if(det.open)openIds.add(id);else openIds.delete(id)};
+ });
 }
 function openForm(item){
  $("modalTitle").textContent=item?"Editar cadastro":(mode==="senhas"?"Nova senha":(mode==="pix"?"Nova chave Pix":"Novo cadastro"));var f="";
@@ -622,6 +639,13 @@ function showDups(){
  var groups={};
  data.forEach(function(d){var g=(d.kind==="pix"?"pix:"+d.chave:normName(d.nome));(groups[g]=groups[g]||[]).push(d)});
  var list=Object.keys(groups).map(function(g){return groups[g]}).filter(function(g){return g.length>1});
+ var words=function(d){return String(d.nome||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)};
+ data.forEach(function(d){
+  if(d.kind==="pix"||d.senha||list.some(function(g){return g.indexOf(d)>=0}))return;
+  var w=words(d);if(!w.length)return;
+  var others=data.filter(function(o){var ow=words(o);return o!==d&&(o.senha||o.chave||o.obs)&&w.every(function(x){return ow.indexOf(x)>=0})});
+  if(others.length)list.push([d].concat(others));
+ });
  var abas={senhas:"Senhas",outros:"Dados",pix:"Chaves Pix"},html="",extra=[];
  list.forEach(function(g){
   var seen={};
@@ -630,6 +654,7 @@ function showDups(){
    var k=exactKey(d),copy=seen[k];seen[k]=1;if(copy)extra.push(d);
    html+='<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px;overflow-wrap:anywhere"><b>'+esc(d.nome)+'</b><div class="type">Aba '+abas[d.kind]+(copy?" • cópia idêntica a uma acima":"")+'</div>';
    if(d.usuario)html+='<div>Usuário: '+esc(d.usuario)+'</div>';
+   if(d.kind!=="pix"&&!d.senha)html+='<div class="warn">Sem senha ou número neste cadastro.</div>';
    if(d.senha)html+='<div>'+(d.kind==="senhas"?"Senha":"Número")+': <b>'+esc(d.senha)+'</b></div>';
    if(d.chave)html+='<div>Chave: <b>'+esc(d.chave)+'</b></div>';
    if(d.obs)html+='<div class="type" style="white-space:pre-wrap">'+esc(d.obs)+'</div>';
