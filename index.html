@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cofre Seguro">
 <title>Cofre Seguro</title>
-<meta name="app-version" content="2026.12.13.4">
+<meta name="app-version" content="2026.12.13.5">
 <style>
 :root{--accent:#1456a0;--accent2:#1d6fca;--bg:#f4f7f5;--card:#fff;--text:#173126;--muted:#718078;--line:#dfe7e2;--danger:#b42318;--ok:#157347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
@@ -92,7 +92,7 @@ body.biometric-locked #lockBtn { opacity:1; }
 <div class="lock" id="lockBtn">🔓 <div><b id="lockTitle">Cofre aberto</b><small id="lockSub">Toque para bloquear</small></div></div>
 </header>
 <main>
-<div class="tabs"><button class="tab active" id="tabSenhas">🔐 Senhas</button><button class="tab" id="tabPix">💠 Chaves Pix</button><button class="tab" id="tabOutros">📁 Outros</button></div>
+<div class="tabs"><button class="tab active" id="tabSenhas">🔐 Senhas</button><button class="tab" id="tabPix">💠 Chaves Pix</button><button class="tab" id="tabOutros">📄 Dados</button></div>
 <div class="toolbar"><input class="search" id="search" placeholder="🔎 Pesquisar senha, Hotmail, banco..."><button class="add" id="add">＋</button></div>
 <div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1" id="shareApp">📤 Compartilhar aplicativo</button><button class="act" style="flex:1" id="faceUnlock">🔐 Face ID / biometria</button></div>
 <div class="rowbtns" style="display:flex;gap:8px;margin-bottom:12px"><button class="act" style="flex:1;font-weight:700" id="importBtn">📷 Ler foto ou colar lista</button><button class="act" id="dupBtn">🧹 Repetidos</button></div>
@@ -276,6 +276,7 @@ async function openVault(){
   await Promise.all(jobs);
   list.sort(function(a,b){return b.t-a.t});
   data=list.map(function(x){return x.it});
+ await organize();
   setStatus("☁️ Salvo na nuvem • "+user.email);
   render();
   checkMigration();
@@ -285,6 +286,23 @@ async function saveCloud(o){
   await setDoc(doc(db,"cofre",user.uid,"itens",String(o.id)),{iv:p.iv,ct:p.ct,updatedAt:Date.now()});
 }
 async function deleteCloud(id){await deleteDoc(doc(db,"cofre",user.uid,"itens",String(id)))}
+
+/* ---------- Separar senhas de dados ---------- */
+function classify(d){
+ var plain=function(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()};
+ var nome=plain(d.nome),tudo=nome+" "+plain(d.obs);
+ if(/\bsenha\b/.test(tudo))return "senhas";
+ if(/\b(cpf|rg|cnpj|renavam|renavan|iptu|nascimento|aniversario|placa|chassi|pis|cnh|titulo de eleitor|matricula|inscricao|cadastro|camiseta|aliancas?|endereco)\b/.test(nome)||/\d{2}\/\d{2}\/\d{4}/.test(nome+" "+(d.senha||"")))return "outros";
+ return d.senha||d.usuario?"senhas":"outros";
+}
+async function organize(){
+ for(var i=0;i<data.length;i++){
+  var d=data[i];if(d.kind==="pix"||d.org)continue;
+  var k=classify(d);if(k===d.kind)continue;
+  var novo=Object.assign({},d,{kind:k,org:1});
+  try{await saveCloud(novo);data[i]=novo}catch(e){console.error(e)}
+ }
+}
 
 /* ---------- Trazer as senhas antigas do aparelho ---------- */
 function migratedSlot(){return "cofreMigrado_"+user.uid}
@@ -326,9 +344,13 @@ function render(){
  var q=$("search").value.toLowerCase(),out="";
  for(var i=0;i<data.length;i++){
   var x=data[i];if(x.kind!==mode)continue;if(q&&JSON.stringify(x).toLowerCase().indexOf(q)<0)continue;
-  if(mode==="senhas"||mode==="outros"){
+  if(mode==="outros"){
+   var val=x.senha||"",txt=val||x.obs||"";
+   out+='<article class="card"><div class="title">📄 '+esc(x.nome)+'</div>'+(x.usuario?'<div class="type">'+esc(x.usuario)+'</div>':'')+(val?'<div style="margin-top:8px;font-weight:700">'+esc(val)+'</div>':'')+(x.obs?'<div class="type" style="margin-top:6px;white-space:pre-wrap">'+esc(x.obs)+'</div>':'');
+   out+='<div class="actions"><button class="act" data-action="copy" data-value="'+esc(txt)+'">📋 Copiar</button><button class="act" data-action="share" data-value="'+esc(x.nome+" — "+txt)+'">📤 Compartilhar</button><button class="act" data-action="move" data-id="'+x.id+'">↔️ Mover para Senhas</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
+  }else if(mode==="senhas"){
    out+='<article class="card"><div class="row"><div><div class="title">🔐 '+esc(x.nome)+'</div><div class="type">'+esc(x.usuario||"Sem usuário")+'</div></div><span>🔒</span></div>';
-   out+='<div class="actions"><button class="act" data-action="show" data-id="'+x.id+'">👁️ Mostrar senha</button><button class="act" data-action="copy" data-value="'+esc(x.senha)+'">📋 Copiar senha</button><button class="act" data-action="copy" data-value="'+esc(x.usuario)+'">📋 Copiar usuário</button><button class="act" data-action="share" data-value="'+esc(x.nome+" — "+x.usuario)+'">📤 Compartilhar</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
+   out+='<div class="actions"><button class="act" data-action="show" data-id="'+x.id+'">👁️ Mostrar senha</button><button class="act" data-action="copy" data-value="'+esc(x.senha)+'">📋 Copiar senha</button><button class="act" data-action="copy" data-value="'+esc(x.usuario)+'">📋 Copiar usuário</button><button class="act" data-action="share" data-value="'+esc(x.nome+" — "+x.usuario)+'">📤 Compartilhar</button><button class="act" data-action="move" data-id="'+x.id+'">↔️ Mover para Dados</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
   }else{
    var bk=bank(x.banco);out+='<article class="card"><div class="row"><div class="bank-line"><span class="bank-badge">'+esc(bk[1])+'</span><div><div class="title">💠 '+esc(x.nome)+'</div><div class="bank-name">'+esc(x.banco||"Outro")+' · '+esc(x.tipo||"")+'</div></div></div><span>🔒</span></div>';
    out+='<div style="margin-top:10px;font-weight:700">'+esc(x.chave||"")+'</div><div class="type" style="margin-top:8px">';
@@ -348,6 +370,7 @@ function openForm(item){
   f+='</select><input id="bancoOutro" placeholder="Digite o nome do banco/instituição" value="'+esc(item&&item.bancoOutro?item.bancoOutro:"")+'" style="display:none;margin-top:8px"><label>Nome do titular <span style="font-weight:400;color:var(--muted)">(opcional)</span></label><input id="titular" value="'+esc(item?item.titular:"")+'"><label>Agência <span style="font-weight:400;color:var(--muted)">(opcional)</span></label><input id="agencia" inputmode="numeric" value="'+esc(item?item.agencia:"")+'"><label>Número da conta <span style="font-weight:400;color:var(--muted)">(opcional)</span></label><input id="conta" inputmode="numeric" value="'+esc(item?item.conta:"")+'"><label>Observações</label><textarea id="obs">'+esc(item?item.obs:"")+'</textarea>';
  }
  f+='<button class="primary" id="saveBtn">💾 Salvar no cofre</button>';
+ if(mode==="outros")f=f.replace("<label>Senha</label>","<label>Número / informação</label>").replace("-webkit-text-security:disc;","").replace(/<button type="button" class="eye-btn"[^>]*>.*?<\/button>/,"");
  $("form").setAttribute("autocomplete","off");$("form").setAttribute("data-form-type","other");$("form").innerHTML=f;if(item&&mode==="pix"){$("tipo").value=item.tipo||"CPF";$("banco").value=item.banco||""}
  $("saveBtn").onclick=function(){save(item?item.id:0)};
  if($("toggleSenha")){
@@ -367,7 +390,7 @@ function openForm(item){
  $("modal").classList.add("show");
 }
 async function save(id){
- var o={id:id||Date.now(),kind:mode,nome:$("nome").value.trim(),obs:$("obs").value};if(!o.nome){alert("Informe um nome.");return}
+ var o={id:id||Date.now(),org:1,kind:mode,nome:$("nome").value.trim(),obs:$("obs").value};if(!o.nome){alert("Informe um nome.");return}
  if(mode==="senhas"||mode==="outros"){o.usuario=$("usuario").value;o.senha=$("segredo").textContent}else{o.tipo=$("tipo").value;o.chave=$("chave").value;o.banco=$("banco").value;o.bancoOutro=$("bancoOutro")?$("bancoOutro").value.trim():"";o.titular=$("titular").value.trim();o.agencia=$("agencia").value.trim();o.conta=$("conta").value.trim()}
  var btn=$("saveBtn");btn.disabled=true;btn.textContent="Salvando…";
  try{await saveCloud(o)}
@@ -388,6 +411,11 @@ $("list").onclick=async function(e){
  if(a==="copy")copyText(b.getAttribute("data-value")||"");
  if(a==="share")shareText(b.getAttribute("data-value")||"");
  if(a==="show")showPassword(id);
+ if(a==="move"){
+   var i=data.findIndex(function(x){return x.id===id});if(i<0)return;
+   var novo=Object.assign({},data[i],{kind:data[i].kind==="senhas"?"outros":"senhas",org:1});
+   try{await saveCloud(novo);data[i]=novo;render()}catch(err){console.error(err);alert("Não foi possível mover. Verifique a internet.")}
+ }
  if(a==="edit"){for(var i=0;i<data.length;i++)if(data[i].id===id){openForm(data[i]);break}}
  if(a==="delete"&&confirm("Deseja realmente excluir este cadastro?")){
    try{await deleteCloud(id)}catch(err){console.error(err);alert("Não foi possível excluir. Verifique a internet e tente de novo.");return}
@@ -601,7 +629,7 @@ $("dupBtn").onclick=async function(){
 };
 function review(items){
  $("modalTitle").textContent="Confira cada senha";
- $("form").innerHTML=items.map(function(it,i){return '<div class="card imp">'+dupBox(it,i,items)+'<select class="ik"><option value="senhas">Salvar em Senhas</option><option value="outros"'+(it.kind==="outros"?" selected":"")+'>Salvar em Outros</option><option value="">Não salvar</option></select><label>Nome</label><input class="in" value="'+esc(it.nome)+'"><label>Usuário / login</label><input class="iu" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(it.usuario||"")+'"><label>Senha</label><input class="is" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(it.senha)+'"><label>Texto original</label><textarea class="io">'+esc(it.obs)+'</textarea></div>'}).join("")+'<button class="primary" id="impSave">💾 Salvar no cofre</button>';
+ $("form").innerHTML=items.map(function(it,i){return '<div class="card imp">'+dupBox(it,i,items)+'<select class="ik"><option value="senhas">Salvar em Senhas</option><option value="outros"'+(it.kind==="outros"?" selected":"")+'>Salvar em Dados</option><option value="">Não salvar</option></select><label>Nome</label><input class="in" value="'+esc(it.nome)+'"><label>Usuário / login</label><input class="iu" autocomplete="off" autocapitalize="none" spellcheck="false" value="'+esc(it.usuario||"")+'"><label>Senha</label><input class="is" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(it.senha)+'"><label>Texto original</label><textarea class="io">'+esc(it.obs)+'</textarea></div>'}).join("")+'<button class="primary" id="impSave">💾 Salvar no cofre</button>';
  $("impSave").onclick=async function(){
   var btn=this,cards=Array.from($("form").querySelectorAll(".imp")),ok=0,fail=0,base=Date.now();
   btn.disabled=true;btn.textContent="Salvando…";
@@ -610,7 +638,7 @@ function review(items){
    if(!q(".ik"))continue;
    var dup=c.querySelector(".idup");
    if(dup&&dup.value==="skip"){c.remove();continue}
-   var o={id:base+i,kind:q(".ik"),nome:q(".in").trim()||"Sem nome",usuario:q(".iu").trim(),senha:q(".is").trim(),obs:q(".io")};
+   var o={id:base+i,org:1,kind:q(".ik"),nome:q(".in").trim()||"Sem nome",usuario:q(".iu").trim(),senha:q(".is").trim(),obs:q(".io")};
    var old=dup&&dup.value==="replace"?data.filter(function(d){return String(d.id)===dup.getAttribute("data-old")})[0]:null;
    if(old){o.id=old.id;o.usuario=o.usuario||old.usuario||"";o.senha=o.senha||old.senha||"";if(old.obs&&old.obs!==o.obs)o.obs=old.obs+"\n"+o.obs}
    try{await saveCloud(o);if(old)data[data.indexOf(old)]=o;else data.unshift(o);c.remove();ok++}catch(e){console.error(e);fail++}
