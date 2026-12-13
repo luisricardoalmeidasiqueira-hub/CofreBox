@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cofre Seguro">
 <title>Cofre Seguro</title>
-<meta name="app-version" content="2026.12.13.11">
+<meta name="app-version" content="2026.12.13.13">
 <style>
 :root{--accent:#1456a0;--accent2:#1d6fca;--bg:#f4f7f5;--card:#fff;--text:#173126;--muted:#718078;--line:#dfe7e2;--danger:#b42318;--ok:#157347}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}
@@ -303,7 +303,7 @@ function classify(d){
  var nome=plain(d.nome),tudo=nome+" "+plain(d.obs);
  if(/\bsenha\b/.test(tudo))return "senhas";
  if(/\b(cpf|rg|cnpj|renavam|renavan|iptu|nascimento|aniversario|placa|chassi|pis|cnh|titulo de eleitor|matricula|inscricao|cadastro|camiseta|aliancas?|endereco)\b/.test(nome)||/\d{2}\/\d{2}\/\d{4}/.test(nome+" "+(d.senha||"")))return "outros";
- return d.senha||d.usuario?"senhas":"outros";
+ return d.senha?"senhas":"outros";
 }
 function pixKey(d){
  var campos=[d.usuario,d.senha,d.obs];
@@ -321,17 +321,32 @@ function toKind(d,kind){
   n.tipo=d.tipo||(chave.indexOf("@")>0?"E-mail":/^[0-9a-f]{8}-/i.test(chave)?"Aleatória":/cpf/.test(nome)||/^\d{3}\.\d{3}\.\d{3}-\d{2}$/.test(chave)?"CPF":num.length>=10?"Celular":"Aleatória");
   var b=BANKS.filter(function(x){return x[0]!=="Outro"&&nome.indexOf(x[0].toLowerCase())>=0})[0];
   n.banco=d.banco||(b?b[0]:"");
-  if(d.senha&&d.senha!==chave&&String(d.obs||"").indexOf(d.senha)<0)n.obs=(d.obs?d.obs+"\n":"")+"Senha: "+d.senha;
+  if(d.senha===chave)n.senha="";
  }else if(d.kind==="pix"){
   if(kind!=="outros")n.usuario=d.usuario||d.chave||"";else n.senha=d.senha||d.chave||"";
  }
  return n;
 }
 function looksPix(d){var n=String(d.nome||"").toLowerCase();return /\bpix\b/.test(n)&&!/senha/.test(n)&&!!pixKey(d)}
+async function joinPix(){
+ var base=function(v){return normName(v).replace(/pix/g,"")};
+ var lista=data.filter(function(d){return d.kind==="senhas"&&d.senha});
+ for(var i=0;i<lista.length;i++){
+  var d=lista[i],k=base(d.nome);if(!k||k==="semnome")k=base(d.usuario);if(!k)continue;
+  var alvo=data.filter(function(x){return x.kind==="pix"&&base(x.nome)===k});
+  if(alvo.length!==1||(alvo[0].senha&&alvo[0].senha!==d.senha))continue;
+  var novo=Object.assign({},alvo[0],{senha:d.senha}),resto=String(d.obs||"").split(d.senha).join("").trim();
+  if(d.usuario&&base(d.usuario)!==k)resto=(resto+"\nUsuário: "+d.usuario).trim();
+  if(resto&&!/^senha\b[^\n]{0,30}$/i.test(resto))novo.obs=(novo.obs?novo.obs+"\n":"")+resto;
+  try{await saveCloud(novo);data[data.indexOf(alvo[0])]=novo;await deleteCloud(d.id);data.splice(data.indexOf(d),1)}catch(e){console.error(e)}
+ }
+}
 async function organize(){
+ await joinPix();
  for(var i=0;i<data.length;i++){
   var d=data[i];if(d.kind==="pix"||d.manual)continue;
-  var k=looksPix(d)?"pix":(autoKind(d)||(d.org?d.kind:classify(d)));if(k===d.kind)continue;
+  var semSenha=d.kind==="senhas"&&!d.senha&&!/\bsenha\b/i.test(d.nome+" "+(d.obs||""));
+  var k=looksPix(d)?"pix":(autoKind(d)||(semSenha?"outros":(d.org?d.kind:classify(d))));if(k===d.kind)continue;
   var novo=toKind(d,k);
   try{await saveCloud(novo);data[i]=novo}catch(e){console.error(e)}
  }
@@ -378,7 +393,7 @@ function render(){
  for(var i=0;i<data.length;i++){
   var x=data[i];if(x.kind!==mode)continue;if(q&&JSON.stringify(x).toLowerCase().indexOf(q)<0)continue;
   if(mode==="outros"){
-   var val=x.senha||"",txt=val||x.obs||"";
+   var val=x.senha||"",txt=val||x.obs||x.usuario||"";
    out+='<article class="card"><div class="title">📄 '+esc(x.nome)+'</div>'+(x.usuario?'<div class="type">'+esc(x.usuario)+'</div>':'')+(val?'<div style="margin-top:8px;font-weight:700">'+esc(val)+'</div>':'')+(x.obs?'<div class="type" style="margin-top:6px;white-space:pre-wrap">'+esc(x.obs)+'</div>':'');
    out+='<div class="actions"><button class="act" data-action="copy" data-value="'+esc(txt)+'">📋 Copiar</button><button class="act" data-action="share" data-value="'+esc(x.nome+" — "+txt)+'">📤 Compartilhar</button><button class="act" data-action="move" data-id="'+x.id+'">↔️ Mover para Senhas</button><button class="act" data-action="edit" data-id="'+x.id+'">✏️ Editar</button><button class="act danger" data-action="delete" data-id="'+x.id+'">🗑️ Excluir</button></div></article>';
   }else if(mode==="senhas"||mode==="cartoes"){
@@ -412,11 +427,24 @@ function collapseCards(){
   sum.style.cssText="font-weight:800;cursor:pointer;padding:6px 60px 6px 0;overflow-wrap:anywhere";
   if(share){share.textContent="📤";share.setAttribute("aria-label","Compartilhar");share.style.cssText="position:absolute;right:10px;top:9px;font-size:18px;padding:7px 11px";share.remove()}
   det.appendChild(sum);while(card.firstChild)det.appendChild(card.firstChild);
+  var it=data.filter(function(x){return String(x.id)===id})[0]||{},acts=det.querySelector(".actions");
+  var add=function(el){det.insertBefore(el,acts&&acts.parentNode===det?acts:null)};
+  [["emissor","Banco / bandeira"],["final","Final"],["venc","Vence dia"],["site","Site"]].forEach(function(c){
+   if(!it[c[0]])return;var line=document.createElement("div");line.className="type";line.style.overflowWrap="anywhere";line.textContent=c[1]+": "+it[c[0]];add(line);
+  });
+  if(mode==="pix"&&it.senha){
+   var box2=document.createElement("div");box2.style.margin="8px 0";
+   var ver=document.createElement("button");ver.className="act";ver.textContent="🔒 Ver senha do app";
+   ver.onclick=function(){var on=ver.textContent.indexOf("Ver")>0;ver.textContent=on?"🔓 "+it.senha:"🔒 Ver senha do app"};
+   var cp=document.createElement("button");cp.className="act";cp.textContent="📋 Copiar senha";cp.setAttribute("data-action","copy");cp.setAttribute("data-value",it.senha);
+   box2.appendChild(ver);box2.appendChild(cp);add(box2);
+  }
   card.style.position="relative";card.style.padding="12px 15px";card.appendChild(det);if(share)card.appendChild(share);
   det.open=openIds.has(id);
   det.ontoggle=function(){if(det.open)openIds.add(id);else openIds.delete(id)};
  });
 }
+var EXTRAS={senhas:[["site","Site ou link"]],cartoes:[["emissor","Banco / bandeira"],["final","Final do cartão (4 números)",1,4],["venc","Dia do vencimento da fatura",1,2]],pix:[["senha","Senha do app do banco"]]};
 function openForm(item){
  $("modalTitle").textContent=item?"Editar cadastro":(mode==="senhas"?"Nova senha":mode==="cartoes"?"Novo cartão":(mode==="pix"?"Nova chave Pix":"Novo cadastro"));var f="";
  if(mode!=="pix"){
@@ -429,6 +457,16 @@ function openForm(item){
  f+='<button class="primary" id="saveBtn">💾 Salvar no cofre</button>';
  if(mode==="outros")f=f.replace("<label>Senha</label>","<label>Número / informação</label>").replace("-webkit-text-security:disc;","").replace(/<button type="button" class="eye-btn"[^>]*>.*?<\/button>/,"");
  $("form").setAttribute("autocomplete","off");$("form").setAttribute("data-form-type","other");$("form").innerHTML=f;if(item&&mode==="pix"){$("tipo").value=item.tipo||"CPF";$("banco").value=item.banco||""}
+ (EXTRAS[mode]||[]).forEach(function(c){
+  var l=document.createElement("label"),i=document.createElement("input");l.textContent=c[1]+" (opcional)";
+  i.id="x_"+c[0];i.value=item&&item[c[0]]||"";i.autocomplete="off";i.setAttribute("autocapitalize","none");i.spellcheck=false;
+  if(c[2])i.inputMode="numeric";if(c[3])i.maxLength=c[3];
+  if(c[0]==="senha"){i.style.webkitTextSecurity="disc"}
+  $("obs").parentNode.insertBefore(l,$("obs").previousElementSibling);$("obs").parentNode.insertBefore(i,$("obs").previousElementSibling);
+ });
+ var limpa=document.createElement("button");limpa.type="button";limpa.className="act danger";limpa.style.marginTop="8px";limpa.textContent="🗑️ Limpar observação";
+ limpa.onclick=function(){if($("obs").value&&confirm("Apagar o texto da observação?"))$("obs").value=""};
+ $("obs").parentNode.insertBefore(limpa,$("obs").nextSibling);
  $("saveBtn").onclick=function(){save(item?item.id:0)};
  if($("toggleSenha")){
    $("toggleSenha").onclick=function(){
@@ -449,6 +487,8 @@ function openForm(item){
 async function save(id){
  var o={id:id||Date.now(),org:1,manual:1,kind:mode,nome:$("nome").value.trim(),obs:$("obs").value};if(!o.nome){alert("Informe um nome.");return}
  if(mode!=="pix"){o.usuario=$("usuario").value;o.senha=$("segredo").textContent}else{o.tipo=$("tipo").value;o.chave=$("chave").value;o.banco=$("banco").value;o.bancoOutro=$("bancoOutro")?$("bancoOutro").value.trim():"";o.titular=$("titular").value.trim();o.agencia=$("agencia").value.trim();o.conta=$("conta").value.trim()}
+ (EXTRAS[mode]||[]).forEach(function(c){o[c[0]]=$("x_"+c[0]).value.trim()});
+ var antes=data.filter(function(x){return x.id===id})[0];if(antes)o=Object.assign({},antes,o);
  var btn=$("saveBtn");btn.disabled=true;btn.textContent="Salvando…";
  try{await saveCloud(o)}
  catch(e){console.error(e);alert("Não foi possível salvar na nuvem. Verifique a internet e tente de novo.");btn.disabled=false;btn.textContent="💾 Salvar no cofre";return}
